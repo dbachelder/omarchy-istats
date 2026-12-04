@@ -451,8 +451,11 @@ def intel_gpus(previous):
                 capacity[engine] = cap
         span = (now - prev_time) * 1e9
         # Overall load = busiest engine (render, video, ...), like a GPU "util".
-        fractions = [per_engine.get(e, 0) / (span * capacity[e]) for e in capacity]
-        util = round(min(100.0, max(fractions, default=0.0) * 100), 1)
+        # No ns engine counters (e.g. xe, which reports drm-cycles-* instead)
+        # leaves util as None so the UI shows "--" rather than a false 0%.
+        if capacity:
+            fractions = [per_engine.get(e, 0) / (span * capacity[e]) for e in capacity]
+            util = round(min(100.0, max(fractions) * 100), 1)
     gpus = []
     for path, slot in cards:
         act = read_int(f"{path}/gt_act_freq_mhz")

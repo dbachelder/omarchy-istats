@@ -153,7 +153,8 @@ The collector only reads:
   uses needs elevated privileges, so work done by other users' processes is not
   counted. Intel GPUs report no VRAM (shared memory), temperature or power, so
   those show `--`. The clock falls back to the requested frequency while the GPU
-  sleeps in RC6. The `xe` driver path is untested.
+  sleeps in RC6. The `xe` driver path is untested, and utilisation shows `--` on
+  `xe` because it reports busy cycles (`drm-cycles-*`) rather than busy time.
 
 ## License
 
