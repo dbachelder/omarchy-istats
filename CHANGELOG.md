@@ -3,15 +3,18 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `manifest.json`.
 
-## Unreleased
+## 1.2.0
 
 - Intel GPU support (`i915` and `xe` drivers): the GPU reading and card now show
   utilisation and clock on machines without an NVIDIA card. Frequency comes from
   sysfs; utilisation comes from per-process DRM fdinfo engine busy-time, which
-  needs no elevated privileges.
+  needs no elevated privileges. On `xe`, which reports busy cycles rather than
+  busy time, utilisation shows `--`. Thanks @aurora7795! (#1)
 - The GPU clock ring scales to the GPU's own maximum frequency instead of a fixed
   3 GHz, and the MEM ring shows `--` with a "Shared memory" label for GPUs that
-  report no dedicated memory.
+  report no dedicated memory. (#1)
+- Fixed a `ReferenceError` when the pointer entered a bar reading, which kept the
+  tooltip from updating until the pointer moved. Thanks @aurora7795! (#2)
 
 ## 1.1.0
 
