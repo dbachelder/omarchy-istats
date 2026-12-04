@@ -626,7 +626,7 @@ BarWidget {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: function(mouse) { root.focusAndOpen(root.sectionAtX(mouse.x)) }
-        onEntered: root.updateRowTooltip(mouse.x)
+        onEntered: root.updateRowTooltip(mouseX)
         onPositionChanged: function(mouse) { root.updateRowTooltip(mouse.x) }
         onExited: {
             root.hoverTip = ""
