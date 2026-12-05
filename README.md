@@ -22,7 +22,7 @@ dropdown opens focused on whichever reading you clicked.
 |------|----------|
 | CPU | frequency, package temperature, user/system history, a ring per logical thread, thread count |
 | Processes | top processes by CPU, or by memory when memory is focused |
-| GPU | utilisation, VRAM, temperature and clock dials, VRAM total and power draw (NVIDIA); utilisation and clock on Intel, with shared memory |
+| GPU | utilisation, VRAM, temperature and clock dials, VRAM total and power draw (NVIDIA, AMD); utilisation and clock on Intel, with shared memory |
 | Memory | used percentage, history, total / free / swap |
 | Disk | root filesystem usage, free space, read/write history |
 | Network | download and upload graphs (independently scaled), interface and lifetime totals |
@@ -60,6 +60,7 @@ Available methods: `open`, `close`, `toggle`, `overview`, `showCpu`, `showGpu`,
 - Linux `/proc` and `/sys`.
 - Optional, for the GPU card and the GPU bar reading (everything else works without it):
   - an NVIDIA GPU with `nvidia-smi` on `PATH`, or
+  - an AMD GPU using the `amdgpu` driver (no extra tools needed), or
   - an Intel GPU using the `i915` or `xe` driver (no extra tools needed).
 
 ## Install
@@ -126,6 +127,9 @@ The collector only reads:
   `/proc/net/route`, `/proc/diskstats`, `/proc/self/mountinfo`, `/proc/<pid>/stat`
 - `/sys/class/hwmon/*`, `/sys/devices/system/cpu/*/cpufreq/*`
 - `nvidia-smi --query-gpu=...` when an NVIDIA GPU is present
+- On AMD GPUs: `/sys/class/drm/card*/device/{gpu_busy_percent,mem_busy_percent,mem_info_vram_*,pp_dpm_sclk}`
+  and the card's `hwmon` (temperature, power, clocks, fan), plus a one-off
+  `lspci -s <slot> -mm` to look up the device name
 - On Intel GPUs: `/sys/class/drm/card*/gt_*_freq_mhz` for the clock and
   `/proc/<pid>/fdinfo/*` (DRM engine busy-time) for utilisation, plus a one-off
   `lspci -s <slot> -mm` to look up the device name
@@ -137,7 +141,7 @@ The collector only reads:
 - No network access: the plugin makes no requests and downloads nothing.
 - It does not modify your `shell.json`; you control every setting.
 - The only child processes are the bundled Python collector and, on NVIDIA
-  systems, `nvidia-smi` (and a single `lspci` call on Intel systems).
+  systems, `nvidia-smi` (and a single `lspci` call on AMD and Intel systems).
 
 ## Known limitations
 
@@ -146,8 +150,11 @@ The collector only reads:
   CPU-sorted process list rather than a domain-specific hog list. CPU and memory
   hog lists are exact.
 - The memory hog list includes kernel threads, which can outrank user processes.
-- GPU readings are supported for NVIDIA (via `nvidia-smi`) and Intel (`i915`/`xe`).
-  AMD telemetry is not implemented yet.
+- GPU readings are supported for NVIDIA (via `nvidia-smi`), AMD (`amdgpu`) and
+  Intel (`i915`/`xe`).
+- On AMD APUs (integrated Radeon), VRAM is only the firmware carve-out; memory
+  borrowed from system RAM (GTT) is not counted. APUs expose no fan or power cap,
+  so those show `--`. With several AMD cards, the one with the most VRAM is shown.
 - Intel GPU utilisation is the busiest engine (render, video, ...) summed across
   your own processes' DRM fdinfo counters. The hardware PMU that `intel_gpu_top`
   uses needs elevated privileges, so work done by other users' processes is not

@@ -4,7 +4,7 @@
 Reads /proc and sysfs directly (no third-party modules) and prints one compact
 JSON object per tick on stdout, flushed, so the QML side can consume it with a
 SplitParser. GPU fields come from nvidia-smi when an NVIDIA card is present,
-from sysfs + DRM fdinfo on Intel, and degrade to null otherwise. Every section is independently guarded: one missing
+from amdgpu sysfs on AMD, from sysfs + DRM fdinfo on Intel, and degrade to null otherwise. Every section is independently guarded: one missing
 file must not take the whole stream down.
 """
 
@@ -482,6 +482,105 @@ def intel_gpus(previous):
     return gpus[:1]
 
 
+# AMD (amdgpu): everything is exposed unprivileged in sysfs.
+# Units: hwmon temp in millidegrees C, power in microwatts, freq in Hz.
+_amd_name = {}
+
+
+def amd_name(slot):
+    if slot not in _amd_name:
+        name = "AMD Radeon"
+        try:
+            out = subprocess.run(
+                ["lspci", "-s", slot, "-mm"], capture_output=True, text=True, timeout=2, check=False
+            ).stdout
+            fields = [f for f in out.replace('"', "\0").split("\0") if f.strip()]
+            if len(fields) >= 4:
+                device = fields[3].strip()
+                # "Rembrandt [Radeon 680M]" -> "AMD Radeon 680M"
+                if "[" in device and device.endswith("]"):
+                    device = device[device.rindex("[") + 1 : -1]
+                name = device if device.startswith("AMD") else "AMD " + device
+        except (OSError, subprocess.SubprocessError):
+            pass
+        _amd_name[slot] = name
+    return _amd_name[slot]
+
+
+def amd_max_sclk(device):
+    """Highest shader clock level (MHz) from pp_dpm_sclk, e.g. '2: 2200Mhz *'."""
+    top = None
+    for line in (read(f"{device}/pp_dpm_sclk") or "").splitlines():
+        try:
+            mhz = int(line.split(":", 1)[1].strip().split()[0].lower().rstrip("mhz"))
+        except (IndexError, ValueError):
+            continue
+        top = mhz if top is None else max(top, mhz)
+    return top
+
+
+def amd_gpus():
+    gpus = []
+    base = "/sys/class/drm"
+    try:
+        entries = sorted(os.listdir(base))
+    except OSError:
+        return gpus
+    for entry in entries:
+        if not (entry.startswith("card") and entry[4:].isdigit()):
+            continue
+        device = f"{base}/{entry}/device"
+        try:
+            if os.path.basename(os.readlink(f"{device}/driver")) != "amdgpu":
+                continue
+            slot = os.path.basename(os.readlink(device))
+        except OSError:
+            continue
+        hwmon = None
+        try:
+            hw = sorted(os.listdir(f"{device}/hwmon"))
+            if hw:
+                hwmon = f"{device}/hwmon/{hw[0]}"
+        except OSError:
+            pass
+
+        def hw_int(name):
+            return read_int(f"{hwmon}/{name}") if hwmon else None
+
+        util = read_int(f"{device}/gpu_busy_percent")
+        mem_util = read_int(f"{device}/mem_busy_percent")  # absent on APUs
+        mem_used = read_int(f"{device}/mem_info_vram_used")
+        mem_total = read_int(f"{device}/mem_info_vram_total")
+        temp = hw_int("temp1_input")
+        power = hw_int("power1_average")
+        if power is None:
+            power = hw_int("power1_input")
+        power_cap = hw_int("power1_cap")
+        sclk = hw_int("freq1_input")
+        mclk = hw_int("freq2_input")
+        fan = hw_int("pwm1")
+        top = amd_max_sclk(device)
+        gpus.append(
+            {
+                "vendor": "amd",
+                "name": amd_name(slot),
+                "util": float(util) if util is not None else None,
+                "mem_util": float(mem_util) if mem_util is not None else None,
+                "mem_used": mem_used,
+                "mem_total": mem_total,
+                "temp": temp / 1000 if temp is not None else None,
+                "power": round(power / 1e6, 2) if power is not None else None,
+                "power_limit": round(power_cap / 1e6, 2) if power_cap else None,
+                "clock_mhz": sclk / 1e6 if sclk is not None else None,
+                "clock_max_mhz": float(top) if top is not None else None,
+                "mem_clock_mhz": mclk / 1e6 if mclk is not None else None,
+                "fan_pct": round(fan / 255 * 100, 1) if fan is not None else None,
+            }
+        )
+    # Prefer a discrete card (largest VRAM) over an iGPU when both exist.
+    gpus.sort(key=lambda g: g["mem_total"] or 0, reverse=True)
+    return gpus[:1]
+
 
 # ---------------------------------------------------------------- PROCESSES
 _PROC_BASE = {}
@@ -592,7 +691,7 @@ def snapshot(previous):
 
     read_bps, write_bps = disk_io()
     name, down, up, rx, tx = interface_stats()
-    gpus = nvidia_gpus() or intel_gpus(previous)
+    gpus = nvidia_gpus() or amd_gpus() or intel_gpus(previous)
     procs_cpu, procs_mem = processes()
     uptime = float((read("/proc/uptime", "0") or "0").split()[0] or 0)
     try:
