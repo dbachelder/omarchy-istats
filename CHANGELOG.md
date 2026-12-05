@@ -3,6 +3,14 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `manifest.json`.
 
+## 1.3.0
+
+- AMD GPU support (`amdgpu` driver): the GPU reading and card now show
+  utilisation, VRAM, temperature, clock, power and fan on AMD machines, read from
+  sysfs without elevated privileges. On APUs (integrated Radeon), VRAM counts only
+  the firmware carve-out, and fan and power cap show `--`. With several AMD cards,
+  the one with the most VRAM is shown. Thanks @pphatdev! (#3)
+
 ## 1.2.0
 
 - Intel GPU support (`i915` and `xe` drivers): the GPU reading and card now show
